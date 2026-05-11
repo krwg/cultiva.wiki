@@ -5,6 +5,7 @@
 - [[FAQ]]
 
 ### Development
+- [[Cultiva Plugins Guide]]
 - [[Architecture]]
 - [[Roadmap]]
 - [[Contributing]]
