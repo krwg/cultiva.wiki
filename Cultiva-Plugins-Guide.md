@@ -1,154 +1,231 @@
 
-## 1. Repository layout (store)
+This guide is for developers publishing plugins to **[CultivaPlugins](https://github.com/krwg/CultivaPlugins)**.
 
-Each plugin is a folder at the root of the CultivaPlugins repo, for example:
-
-```
-weather/
-  manifest.json
-  index.js
-  styles.css        # optional, listed in manifest.styles
-```
-
-The **registry** (`registry.json` at repo root) lists each plugin with `id`, `baseUrl` (raw GitHub URL to that folder), `version`, `minAppVersion`, etc. The app fetches `registry.json`, then installs by downloading `manifest.json`, the entry script, and any `manifest.styles` files from `baseUrl`.
+Cultiva downloads manifests and plugin files directly from GitHub and installs them under the user's profile (`userData/cultiva-plugins`). The `plugins/` folder in your local repository is for development and publishing only — the running app does not read plugin code from your project tree.
 
 ---
 
-## 2. `manifest.json`
+## Quick start
 
-| Field | Required | Description |
-|--------|----------|-------------|
-| `id` | yes | Lowercase id, letters/digits/`_`/`-` only (must match install folder name). |
-| `name`, `version`, `description`, `icon` | yes | Shown in Settings → Plugins. |
-| `entry` | yes | Filename of the main script (e.g. `index.js`). |
-| `styles` | no | Array of CSS paths relative to the plugin folder; the **app** injects them into the main window (you do not call `window.electron` from plugin code). |
-| `minAppVersion` | recommended | Minimum Cultiva version. Use **`0.4.0`** if you rely on **main-window UI** (`openMainSheet`, `updateMainHeader`, etc.). |
+```
+my-plugin/
+  manifest.json   ← metadata + file list
+  index.js        ← plugin code (runs in sandbox)
+  styles.css      ← optional; listed in manifest.styles
+```
 
-Example:
+1. Create your folder in the [CultivaPlugins](https://github.com/krwg/CultivaPlugins) repo.
+2. Fill in `manifest.json` (see below).
+3. Add your plugin to `registry.json` at the repo root.
+4. Open a PR — that's it.
+
+---
+
+## `manifest.json`
 
 ```json
 {
-  "id": "weather",
-  "name": "Weather Widget",
-  "version": "2.0.0",
+  "id": "my-plugin",
+  "name": "My Plugin",
+  "version": "1.0.0",
+  "description": "A short description shown in Settings → Plugins.",
+  "icon": "🔌",
   "entry": "index.js",
   "styles": ["styles.css"],
-  "minAppVersion": "0.4.0",
-  "icon": "🌤️",
-  "description": "Shows weather in the header and garden."
+  "minAppVersion": "0.4.0"
 }
 ```
 
+| Field | Required | Notes |
+|-------|----------|-------|
+| `id` | ✅ | Lowercase, letters / digits / `_` / `-`. Must match the folder name. |
+| `name`, `version`, `description`, `icon` | ✅ | Displayed in Settings → Plugins. |
+| `entry` | ✅ | Filename of your main script. |
+| `styles` | — | CSS files injected into the main window by Cultiva on install. |
+| `minAppVersion` | Recommended | Set to `"0.4.0"` if you use main-window UI APIs (`openMainSheet`, `updateMainHeader`, etc.). |
+
 ---
 
-## 3. Entry script (sandbox)
+## Writing your plugin
 
-Plugin code runs inside a **sandboxed iframe** (no `window.electron`, no access to the main DOM). The host loads your file as the **body** of a function:
+Plugin code runs inside a **sandboxed iframe**. Your `index.js` is wrapped by the host like this:
 
 ```js
 (function (context, hooks) {
-  // YOUR FILE CONTENT HERE — must end by returning the plugin instance
+  // your file content here
 })(context, hooks);
 ```
 
-So your `index.js` should look like a **class + return**:
+Your file must **return a plugin instance** — a class is the cleanest way to do that:
 
-```javascript
+```js
 class MyPlugin {
   constructor(context, hooks) {
     this.context = context;
-    this.hooks = hooks;
+    this.hooks   = hooks;
   }
 
   async onEnable() {
-    const saved = await this.context.storage.get('settings');
+    // Called when the plugin is activated.
+    // Register header items, garden widgets, hooks, etc.
     this.context.ui.registerHeaderItem({
       label: 'Hello',
-      icon: '👋',
-      onClick: () => this.sayHi()
+      icon:  '👋',
     });
   }
 
-  sayHi() {
-    this.context.ui.showNotification('👋', 'Hello from my plugin');
+  // Called when the header chip is tapped
+  openModal() {
+    this.context.ui.openMainSheet(`
+      <div class="cultiva-sheet-card">
+        <h2>Hello from My Plugin</h2>
+        <button data-cultiva-act="close">Close</button>
+      </div>
+    `);
   }
 
   onDisable() {
-    // cleanup timers, etc.
+    // Clean up timers, listeners, etc.
   }
 }
 
 return new MyPlugin(context, hooks);
 ```
 
-### `context`
+---
 
-- **`context.manifest`** — parsed `manifest.json`.
-- **`context.storage.get(key)` / `context.storage.set(key, value)`** — async key/value scoped per plugin (persisted by the app).
-- **`context.ui.registerHeaderItem({ label, icon, onClick? })`** — header chip in the **main** window. When the user clicks, either the host calls a matching **instance method** (see below) or runs **`onClick`** inside the sandbox.
-- **`context.ui.registerGardenWidget({ position, render, onTapMethod? })`** — registers a garden slot. In **`render(relay)`** set **`relay.innerHTML = '...'`** *or* **`relay.appendChild(node)`** (the host serializes `node.outerHTML` to the main window). Optional **`onTapMethod`**: name of an **instance method** (e.g. `'openWeatherModal'`) the main window will invoke when the user clicks the injected garden block.
-- **`context.ui.updateGardenHtml(html)`** — after registration, push new HTML for the same garden wrapper (same as assigning `relay.innerHTML` from `render`).
-- **`context.ui.showNotification(icon, text)`** — toast in the main app (`icon` first, then `text`).
+## `context` API
 
-#### Main-window UI (Cultiva **0.4.0+**)
+### Storage
 
-The sandbox **cannot** use `document` of the main app. Modals, sheets, and live header text must go through:
+```js
+await context.storage.get('key');        // → value | null
+await context.storage.set('key', value); // persisted per plugin
+```
 
-| API | Purpose |
-|-----|--------|
-| **`context.ui.openMainSheet(html)`** | Renders `html` in the **main** window as a modal “sheet” (fixed overlay + your markup). Use **`data-*`** attributes so clicks reach your code (see below). |
-| **`context.ui.closeMainSheet()`** | Removes the sheet for your plugin. |
-| **`context.ui.updateMainHeader({ label?, icon?, labelColor? })`** | Updates the header chip for this plugin. Use **`icon: ''`** to hide emoji; **`labelColor`** optional CSS color for the label (e.g. rainbow clock). |
+### UI
 
-**Sheet markup — delegated actions (main window)**
+#### Header chip
 
-The host listens on the sheet root for:
+```js
+context.ui.registerHeaderItem({
+  label:   'My Plugin',
+  icon:    '🔌',
+  // onClick runs inside the sandbox (optional)
+  // Omit onClick to use a named instance method instead (see below)
+});
+```
+
+To update the chip after registration (e.g. show live data):
+
+```js
+context.ui.updateMainHeader({
+  label:      '12°C',
+  icon:       '🌤️',
+  labelColor: '#60a5fa', // optional CSS color
+});
+```
+
+When the user taps the chip, the host looks for a method named `openWeatherModal`, `openSettingsModal`, `openRadioModal`, or `openModal` on your instance — in that order — and calls it. Alternatively, pass `onClick` to `registerHeaderItem` for full control inside the sandbox.
+
+#### Garden widget
+
+```js
+context.ui.registerGardenWidget({
+  position:    'bottom-right',
+  onTapMethod: 'openModal', // instance method to call on tap
+  render(relay) {
+    relay.innerHTML = `<div class="my-widget">…</div>`;
+  },
+});
+
+// Push updated HTML any time after registration:
+context.ui.updateGardenHtml('<div class="my-widget">updated</div>');
+```
+
+#### Sheets (modal overlays in the main window)
+
+```js
+context.ui.openMainSheet(html); // render a sheet in the main window
+context.ui.closeMainSheet();    // remove it
+```
+
+Sheets cannot run inline `<script>` tags. Wire up interactions using `data-cultiva-*` attributes instead:
 
 | Attribute | Event | Payload |
-|-----------|--------|---------|
-| **`data-cultiva-act="close"`** | click | — (closes sheet) |
-| **`data-cultiva-act="yourAction"`** | click | Merged from **`data-cultiva-payload`** (JSON), **`data-lat` / `data-lon` / `data-city`**, **`data-tz`**, **`data-station`**, **`data-minutes`**, and optional **`data-cultiva-collect="1"`** on buttons (collects named fields in the nearest **`.cultiva-sheet-card`**) |
-| **`data-cultiva-change-act="name"`** | `change` | `{ value, …dataset }` |
-| **`data-cultiva-input-act="name"`** | `input` | `{ value }` → sandbox receives **`action`** = **`input:name`** |
+|-----------|-------|---------|
+| `data-cultiva-act="close"` | click | Closes the sheet |
+| `data-cultiva-act="yourAction"` | click | `data-cultiva-payload` (JSON) + any `data-*` on the element |
+| `data-cultiva-change-act="name"` | change | `{ value, …dataset }` |
+| `data-cultiva-input-act="name"` | input | `{ value }` → action becomes `"input:name"` |
 
-Implement **`async onModalAction(action, payload)`** on your plugin class to handle these. Example: `pickCity`, `input:search`, `apply`.
+Handle these in your plugin class:
 
-**Escape** closes the sheet. Do not rely on inline `<script>` in injected HTML (it will not run).
+```js
+async onModalAction(action, payload) {
+  if (action === 'save') {
+    await this.context.storage.set('config', payload);
+    this.context.ui.closeMainSheet();
+  }
+}
+```
 
-### `hooks`
+Pressing **Escape** also closes the sheet.
 
-- **`hooks.on('onAppStart', fn)`**, **`hooks.on('onHabitComplete', fn)`**, etc. — subscribe to documented hooks; the sandbox notifies the host.
+#### Notifications
 
-### Not allowed in the sandbox
+```js
+context.ui.showNotification('✅', 'Habit logged!');
+```
 
-- `window.electron`, `require`, `fetch` to `file:` URLs, or direct DOM access to the main window. Use `context` / `hooks` only. **CSS** goes through `manifest.styles` (injected by Cultiva).
+### Hooks
+
+```js
+hooks.on('onAppStart',       ()      => { /* app launched */ });
+hooks.on('onHabitComplete',  (habit) => { /* habit logged */ });
+```
 
 ---
 
-## 4. Instance methods, header click, and `electron-builder` parity
+## What's not allowed in the sandbox
 
-- The host builds an **instance proxy** for `INVOKE_INSTANCE` (e.g. **`openWeatherModal`**). Methods are collected from the **prototype chain**, so **class** plugins work the same as plain objects.
-- Known modal method names for the header chip include **`openWeatherModal`**, **`openSettingsModal`**, **`openRadioModal`**, **`openModal`**. You can still use **`registerHeaderItem({ onClick })`** for full control.
+- `window.electron` — not available inside the iframe
+- `require` or Node built-ins
+- `fetch` to `file:` URLs
+- Direct DOM access to the main window
+
+Everything must go through `context` and `hooks`.
 
 ---
 
-## 5. Versioning and store updates
+## Styling
+
+Add CSS filenames to `manifest.styles`. Cultiva injects them into the main window when the plugin is installed — you do not need to load them yourself.
+
+If you use sheets, scope your styles with a class prefix and include rules for `.cultiva-sheet-card` and similar wrapper elements so they inherit the app's spacing correctly.
+
+---
+
+## Publishing a new version
 
 1. Bump `version` in `manifest.json`.
-2. Bump the same version in `registry.json` for that plugin’s entry.
+2. Update the same version in `registry.json` for your plugin's entry.
 3. Commit and push to `main` on CultivaPlugins.
 
-Users install or update from **Settings → Plugins**; the app re-downloads files from `baseUrl` on install.
+Users install or update from **Settings → Plugins**. The app re-downloads all files listed in `manifest.json` from `baseUrl` on install.
 
 ---
 
-## 6. Quick checklist before PR
+## Pre-publish checklist
 
-- [ ] Valid JSON in `manifest.json`; `entry` file exists.
-- [ ] `return new YourPlugin(context, hooks);` at end of `index.js`.
-- [ ] No `window.electron` or main-window DOM assumptions (use **`openMainSheet`** / **`updateMainHeader`** / garden relay instead).
-- [ ] Styles listed in `manifest.styles` if you ship CSS (include rules for **`.cultiva-sheet-*`** if you use sheets).
-- [ ] **`minAppVersion`** set to the lowest Cultiva build you tested (**`0.4.0`** if you use main-window UI APIs).
-- [ ] `registry.json` updated with correct `baseUrl` and version.
+- [ ] `manifest.json` is valid JSON; `id` matches the folder name; `entry` file exists
+- [ ] `index.js` ends with `return new YourPlugin(context, hooks);`
+- [ ] No `window.electron` calls or main-window DOM access in plugin code
+- [ ] Styles are listed in `manifest.styles` (not loaded manually)
+- [ ] Sheet HTML uses `data-cultiva-act` for interactions — no inline `<script>`
+- [ ] `minAppVersion` reflects the lowest Cultiva build you have tested (`"0.4.0"` for main-window UI features)
+- [ ] `registry.json` updated with correct `baseUrl` and matching version
+
+---
 
 For questions, open an issue on [CultivaPlugins](https://github.com/krwg/CultivaPlugins).
