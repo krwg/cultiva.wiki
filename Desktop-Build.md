@@ -42,8 +42,8 @@ After a successful `npm run electron:build`:
 
 | File | Description |
 |------|-------------|
-| `release/Cultiva-Setup-<version>.exe` | NSIS installer |
-| `release/Cultiva-Portable-<version>.exe` | Portable executable |
+| `release/Cultiva-Setup.exe` | NSIS installer |
+| `release/Cultiva-Portable.exe` | Portable executable |
 | `release/win-unpacked/` | Unpacked app for debugging |
 
 ---
