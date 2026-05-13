@@ -1,6 +1,10 @@
 ### Navigation
 - [[Home]]
 - [[Getting Started]]
+- [Themes](Themes-and-Backgrounds)
+- [Habits](Habits)
+- [Plugins](Plugins)
+- [Build](Desktop-Build)
 - [[Features]]
 - [[FAQ]]
 
@@ -15,4 +19,5 @@
 - [Issues](https://github.com/krwg/cultiva/issues)
 
 ### Archived
+
 
