@@ -1,4 +1,4 @@
-# Getting Started
+
 
 > **Goal:** install Cultiva on Windows, open the app, and know where your data lives.
 
