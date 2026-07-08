@@ -43,7 +43,7 @@ Focus: fix broken plugin UX and core runtime gaps.
 | **Quote / Streak** | Theme tokens, midnight refresh, milestone toasts |
 | **Docs** | Wiki, author guide, registry alignment |
 
-Track progress: [GitHub Project · Plugin Ecosystem](https://github.com/users/krwg/projects) and milestone **1.7 Linden · Plugin Hardening**.
+Track progress: [GitHub Project · Plugin Ecosystem](https://github.com/users/krwg/projects/1), milestone **1.7 Linden · Plugin Hardening**, and [cultiva-plugins wiki · Plugin Hardening](https://github.com/krwg/cultiva-plugins/wiki/Plugin-Hardening).
 
 ---
 
