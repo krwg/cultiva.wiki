@@ -1,28 +1,28 @@
 
-
 > **Goal:** install Cultiva on Windows, open the app, and know where your data lives.
 
 ---
 
 ## Download
 
-Grab the latest build from **[GitHub Releases](https://github.com/krwg/Cultiva/releases/latest)**.
+Grab the latest build from **[GitHub Releases](https://github.com/krwg/cultiva/releases/latest)**.
 
 | Artifact | Use case |
 |----------|-----------|
 | **Installer** (`Cultiva-Setup.exe`) | Recommended — Start menu, uninstaller, shortcuts |
 | **Portable** (`Cultiva-Portable.exe`) | Run from a folder or USB without a full install |
 
-Both targets are **64-bit Windows** only for now.
+Both targets are **64-bit Windows** for now. macOS/Linux builds are in progress (1.7 Tier 4).
 
 ---
 
 ## First launch
 
-1. Run the installer or portable executable.  
-2. Windows SmartScreen may prompt once — publisher depends on code-signing (unsigned builds show a generic warning).  
-3. The first open may take a moment while **IndexedDB** initializes.  
-4. Open **Settings** (gear) to pick **language**, **theme**, and **background**.
+1. Run the installer or portable executable.
+2. Windows SmartScreen may prompt once — unsigned builds show a generic warning.
+3. First open may take a moment while **IndexedDB** initializes.
+4. **First-run wizard** (1.7+) guides theme and background selection.
+5. Open **Settings** (gear) for language, appearance, plugins, backup.
 
 ---
 
@@ -30,24 +30,45 @@ Both targets are **64-bit Windows** only for now.
 
 | Section | What you can change |
 |---------|---------------------|
-| **Appearance** | Theme (light / dark groups + **Auto**), animated or custom **background**, optional **custom photo** |
-| **Plugins** | Enable plugins, install from registry, open plugin-related UI |
+| **Appearance** | Theme (Auto / Light / Dark groups), ambient or **custom photo** background |
+| **Plugins** | Master toggle, catalog install, per-plugin settings |
+| **Backup** | JSON export, ZIP export, iCal export, auto-backup status |
+| **Statistics** | Completion rates and streak overview (1.7+) |
 | **Notifications** | Native OS notifications where supported |
-| **Shortcuts** | Reference only (bindings planned for a future release) |
+| **Language** | English / Russian |
 
 ---
 
 ## Where data is stored
 
-- **Installed app:** profile data under the OS user profile (Electron `userData`).  
-- **Portable:** data next to / relative to the portable layout as configured by Electron (see [Privacy and Security](Privacy-and-Security)).
+| Data | Location |
+|------|----------|
+| Habits & settings | Electron `userData` → IndexedDB |
+| Plugin installs | `userData/cultiva-plugins/` |
+| Auto-backups | `userData/backups/` (7 rotating ZIPs) |
+| Custom background photo | `userData/` (local file) |
 
-Your habits and settings **do not** require a cloud login for normal use.
+Portable builds: data path follows Electron portable configuration.
+
+Your habits **do not** require a cloud login.
+
+---
+
+## Back up your garden
+
+**Settings → Backup:**
+- **Export JSON** — full data dump
+- **Export ZIP** — portable archive
+- **Export iCal** — calendar subscription file
+
+Auto-backup runs silently (1.7+) — check `userData/backups/`.
 
 ---
 
 ## Next steps
 
-- Personalize the UI: [Themes and Backgrounds](Themes-and-Backgrounds)  
-- Learn habit mechanics: [Habits](Habits)  
-- Extend Cultiva: [Plugins](Plugins)
+- Explore features: [Features](Features)
+- Personalize: [Themes and Backgrounds](Themes-and-Backgrounds)
+- Learn habits: [Habits](Habits)
+- Add widgets: [Plugins](Plugins)
+- Problems? [Troubleshooting](Troubleshooting)

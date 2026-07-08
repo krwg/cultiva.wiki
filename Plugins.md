@@ -1,66 +1,117 @@
-> Cultiva can load **community plugins** from a public **registry** (HTTPS). Plugin code runs in a **strict sandbox**; the desktop app bridges selected UI into the **main window** starting with **0.4.0**.
+# Plugins
+
+> Cultiva **1.7.0 · Linden** loads community plugins from a public **registry** over HTTPS. Plugin code runs in a **strict sandbox**; the desktop app bridges selected UI into the **main window** (header chips, garden widgets, modal sheets).
 
 ---
 
-## Install & update
+## Quick start
 
-1. Open **Settings → Plugins** (enable plugins if there is a master toggle).  
-2. Pick a plugin from the list (data comes from the registry URL configured in the app).  
-3. **Install** downloads `manifest.json`, the entry script, and any `manifest.styles` CSS into your **user profile** (`userData/cultiva-plugins` — not your git clone).
+1. Open **Settings → Plugins**.
+2. Enable the master **Plugins** toggle.
+3. Browse the catalog (default registry: [krwg/cultiva-plugins](https://github.com/krwg/cultiva-plugins)).
+4. Click **Install** on a plugin, then configure via **Settings** or the plugin's header chip.
 
-Official store layout: **[CultivaPlugins](https://github.com/krwg/CultivaPlugins)** on GitHub.
-
----
-
-## Security model
-
-| Layer | What runs where |
-|-------|-----------------|
-| **Main process** | File I/O, optional `pluginHttpGet`, install paths |
-| **Renderer (`plugin-manager`)** | Registry fetch, sandbox host, CSS injection, **main-window UI** bridge |
-| **Sandbox iframe** | Your `index.js` as `new Function('context', 'hooks', …)` — **no** `window.electron`, **no** direct DOM to Cultiva’s window |
-
-Plugins cannot read arbitrary files on disk beyond what the host exposes.
+**Registry URL (raw):**
+```
+https://raw.githubusercontent.com/krwg/cultiva-plugins/main/registry.json
+```
 
 ---
 
-## Cultiva ≥ 0.4.0 — main-window UI bridge
+## Official catalog (registry 3.0.0)
 
-Sandboxed code cannot call `document.querySelector` on the real app. These APIs forward UI to the host:
+| Plugin | Surface | Permissions | Notes |
+|--------|---------|-------------|-------|
+| **Weather** | Header + garden | network, storage, ui | Open-Meteo, 1100+ RU cities offline |
+| **Time** | Header | storage, ui | Timezones, 12/24h, accent colors |
+| **Radio** | Header | storage, ui | SomaFM streams, sleep timer |
+| **Pomodoro** | Header | storage, ui | 25/5 focus timer |
+| **Quote of the Day** | Garden | ui | Daily inspiration |
+| **Streak Celebrator** | Hook | ui | Toast on habit complete |
+
+Full catalog + install flow: [cultiva-plugins docs](https://krwg.github.io/cultiva-plugins/).
+
+---
+
+## Where plugins live on disk
+
+Installed files are copied to your **user profile**, not the git clone:
+
+```
+%APPDATA%/Cultiva/cultiva-plugins/<plugin-id>/
+```
+
+The app verifies **sha256** hashes from `registry.json` before loading.
+
+---
+
+## Security model (1.7)
+
+| Layer | Role |
+|-------|------|
+| **Registry** | Signed file list (`sha256` per asset) |
+| **Sandbox iframe** | `new Function('context','hooks', source)` — no direct DOM |
+| **Permissions** | `manifest.permissions`: `network`, `storage`, `ui` — enforced at RPC |
+| **Main process** | Optional `data.read` for bundled plugin files (Electron IPC) |
+
+Plugins **cannot** access Cultiva's IndexedDB, arbitrary filesystem paths, or `window.electron` from the sandbox.
+
+---
+
+## Main-window UI bridge
+
+Sandboxed code cannot touch the real DOM. Use these APIs:
 
 | API | Purpose |
 |-----|---------|
-| `context.ui.openMainSheet(html)` | Modal “sheet” in the main window |
-| `context.ui.closeMainSheet()` | Close it |
-| `context.ui.updateMainHeader({ label, icon, labelColor? })` | Live header chip text / color |
-| `context.ui.registerGardenWidget({ …, onTapMethod? })` | Garden HTML + optional click → instance method |
-| `context.ui.updateGardenHtml(html)` | Refresh garden markup |
-| `onModalAction(action, payload)` | Handle `data-cultiva-*` delegated actions from the sheet |
+| `context.ui.openMainSheet(html)` | Apple-style modal sheet |
+| `context.ui.closeMainSheet()` | Close sheet |
+| `context.ui.updateMainHeader({ label, icon, labelColor? })` | Header chip |
+| `context.ui.registerGardenWidget({ render, position?, onTapMethod? })` | Garden HTML block |
+| `context.ui.showNotification(title, body)` | OS-style toast |
+| `context.storage.get/set` | Namespaced async KV |
+| `context.data.read(path)` | Read bundled files from manifest `data` |
+| `onModalAction(action, payload)` | Handle `data-cultiva-*` sheet actions |
 
-**Authoritative spec:** [[Cultiva Plugins Guide]] in the Cultiva repository (tracked in git).
-
-Set `"minAppVersion": "0.4.0"` in your `manifest.json` if you depend on the bridge.
-
----
-
-## Hooks & storage
-
-- **`hooks.on('onAppStart', …)`** and other documented hooks notify your sandbox when events occur.  
-- **`context.storage.get/set`** — async, namespaced key/value persisted by the app.
+Set `"minAppVersion": "1.7.0"` if you use permissions, `data.read`, or manifest-driven settings.
 
 ---
 
-## Troubleshooting
+## Hooks
 
-| Problem | Check |
-|---------|--------|
-| Install fails | Desktop build only? Network / GitHub reachable? DevTools console for sandbox errors |
-| Plugin “does nothing” | Are you calling **main-window** APIs on 0.4.0+? Older builds cannot show sandbox-only `document.body` modals |
-| Styles missing | List every CSS file in `manifest.styles` |
+| Hook | When |
+|------|------|
+| `onAppStart` | App launch after plugin load |
+| `onHabitComplete` | Habit toggled complete (via `toggleHabitWithHooks`) |
+
+Register with `this.hooks.on('onHabitComplete', (habit) => { … })`.
+
+---
+
+## Known limitations (1.7)
+
+- Disabling the master **Plugins** toggle may not fully stop sandboxes — [tracked in issues](https://github.com/krwg/cultiva/issues?q=label%3Aplugins+milestone%3A%221.7+Linden+%C2%B7+Plugin+Hardening%22).
+- Sheet search inputs lose focus when the sheet is fully rebuilt — core fix planned.
+- Garden widget `position: 'top'|'bottom'` is stored but not yet applied.
+- Pomodoro sheet styling depends on other plugins unless shared sheet CSS lands in core.
+
+See [Troubleshooting](Troubleshooting) for workarounds.
+
+---
+
+## Authoring plugins
+
+| Resource | Link |
+|----------|------|
+| **Author guide (this wiki)** | [[Cultiva Plugins Guide]] |
+| **In-repo guide** | [PLUGIN_AUTHOR_GUIDE.md](https://github.com/krwg/cultiva/blob/main/docs/PLUGIN_AUTHOR_GUIDE.md) |
+| **Registry repo** | [cultiva-plugins](https://github.com/krwg/cultiva-plugins) |
+| **Type definitions** | [cultiva-plugin.d.ts](https://github.com/krwg/cultiva/blob/main/cultiva-plugin.d.ts) |
 
 ---
 
 ## See also
 
-- [Desktop Build](Desktop-Build) — packaging the app  
-- [Privacy and Security](Privacy-and-Security) — data boundaries  
+- [Architecture](Architecture) — plugin-manager flow
+- [Privacy and Security](Privacy-and-Security)
+- [Desktop Build](Desktop-Build)
